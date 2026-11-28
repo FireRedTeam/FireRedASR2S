@@ -20,10 +20,16 @@ class AudioFeat:
         pass
 
     def extract(self, audio):
+        """Extract features from a path, waveform, or (sample_rate, waveform)."""
         if isinstance(audio, str):
             wav_np, sample_rate = sf.read(audio, dtype="int16")
         elif isinstance(audio, (list, tuple)):
-            wav_np, sample_rate = audio
+            first, second = audio
+            if isinstance(first, (int, np.integer)):
+                sample_rate, wav_np = first, second
+            else:
+                # Preserve the previously accepted (waveform, sample_rate) form.
+                wav_np, sample_rate = first, second
         else:
             wav_np = audio
             sample_rate = 16000
