@@ -151,6 +151,9 @@ class VadPostprocessor:
                     if t - silence_start >= self.min_silence_frame:
                         state = VadState.SILENCE
                         speech_start = -1
+                        # The pause is confirmed; relabel the buffered frames.
+                        decisions[silence_start:t] = [0] * (t - silence_start)
+                        silence_start = -1
                 else:
                     state = VadState.SPEECH
                     silence_start = -1
