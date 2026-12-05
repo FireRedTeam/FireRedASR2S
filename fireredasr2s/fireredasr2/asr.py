@@ -200,12 +200,13 @@ class FireRedAsr2:
         else:
             starts, ends = hyp["timestamp"]
             timestamp = []
-            last_end = dur
+            last_end = 0.0
             SHIFT = 0.06  # shift 60ms
             for hyp_id, start, end in zip(hyp_ids, starts, ends):
                 token = self.tokenizer.detokenize([hyp_id], "", False)
-                start = min(max(0, start - SHIFT), last_end)
-                end = min(max(0, end - SHIFT), dur)
+                # Resolve overlaps without pulling tokens back across real gaps.
+                start = min(max(last_end, start - SHIFT), dur)
+                end = min(max(start, end - SHIFT), dur)
                 last_end = end
                 timestamp.append([token.lower(), r3(start), r3(end)])
         # Fix case: start == dur and end == dur
