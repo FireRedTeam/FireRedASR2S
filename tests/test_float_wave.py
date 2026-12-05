@@ -14,8 +14,15 @@ def load_features():
     path = Path(__file__).resolve().parents[1] / "fireredasr2s" / "fireredasr2" / "data" / "asr_feat.py"
     spec = importlib.util.spec_from_file_location("asr_feat_test_module", path)
     module = importlib.util.module_from_spec(spec)
-    with patch.dict(sys.modules, {"torch": types.ModuleType("torch")}):
+    original_torch = sys.modules.get("torch")
+    sys.modules["torch"] = types.ModuleType("torch")
+    try:
         spec.loader.exec_module(module)
+    finally:
+        if original_torch is None:
+            del sys.modules["torch"]
+        else:
+            sys.modules["torch"] = original_torch
     return module
 
 
@@ -71,6 +78,13 @@ class FloatWavTest(unittest.TestCase):
         with patch.object(self.features.kaldiio, "load_mat", return_value=(16000, normalized)):
             floating = fbank(str(self.float_path))
         np.testing.assert_allclose(floating, pcm, atol=1e-6, rtol=0)
+
+    def test_unsupported_integer_wav_retains_the_loader_error(self):
+        path = self.pcm_path.with_name("pcm32.wav")
+        write_wav(path, self.waveform.astype("<i4"), 1)
+        fbank = self.features.KaldifeatFbank(dither=0.0)
+        with self.assertRaisesRegex(ValueError, "bytes_per_sample"):
+            fbank(str(path))
 
     def test_in_memory_pcm_scale_float_is_not_scaled_again(self):
         fbank = self.features.KaldifeatFbank(dither=0.0)
