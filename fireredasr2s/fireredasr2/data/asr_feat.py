@@ -6,7 +6,29 @@ import os
 import kaldiio
 import kaldi_native_fbank as knf
 import numpy as np
+import soundfile as sf
 import torch
+
+
+def _load_wav(wav_path):
+    is_wave_file = wav_path.lower().endswith(".wav")
+    try:
+        sample_rate, waveform = kaldiio.load_mat(wav_path)
+    except (ValueError, kaldiio.python_wave.Error):
+        # Some kaldiio versions reject IEEE float WAV rather than returning a float array.
+        if not is_wave_file:
+            raise
+        try:
+            subtype = sf.info(wav_path).subtype
+        except sf.LibsndfileError:
+            subtype = None
+        if subtype not in ("FLOAT", "DOUBLE"):
+            raise
+        waveform, sample_rate = sf.read(wav_path, dtype="float32")
+    # Floating-point file samples are normalized; Kaldi fbank expects PCM amplitude.
+    if is_wave_file and np.issubdtype(waveform.dtype, np.floating):
+        waveform = waveform * 32768.0
+    return sample_rate, waveform
 
 
 class ASRFeatExtractor:
@@ -24,7 +46,7 @@ class ASRFeatExtractor:
         wav_datas = []
         if isinstance(wav_paths[0], str):
             for wav_path in wav_paths:
-                sample_rate, wav_np = kaldiio.load_mat(wav_path)
+                sample_rate, wav_np = _load_wav(wav_path)
                 wav_datas.append([sample_rate, wav_np])
         else:
             wav_datas = wav_paths
@@ -104,7 +126,7 @@ class KaldifeatFbank:
 
     def __call__(self, wav, is_train=False):
         if type(wav) is str:
-            sample_rate, wav_np = kaldiio.load_mat(wav)
+            sample_rate, wav_np = _load_wav(wav)
         elif type(wav) in [tuple, list] and len(wav) == 2:
             sample_rate, wav_np = wav
         assert len(wav_np.shape) == 1
